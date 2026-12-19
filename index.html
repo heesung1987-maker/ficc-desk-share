@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FICC Intel Desk — Macro · Rates · FX</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+<style>#settingsBtn, #updateBtn, #bbResearchBtn, [data-view='bb'], #viewBbResearch, #bbModal, #bbReviseModal, [data-view='qa'], #viewQa, #updateModal, #settingsModal { display: none !important; }</style>
+</head>
+<body>
+  <!-- 상단 헤더 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="mobileMenuBtn" class="icon-btn mobile-only" aria-label="트리 메뉴 열기" title="트리 메뉴">
+        ☰
+      </button>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>FICC Intel Desk</h1>
+          <p id="syncMeta" class="sync-meta">데이터 불러오는 중...</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="금리, 환율, 자산, 하우스, 태그 검색... (단축키 /)"
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" class="clear-btn hidden" title="검색 초기화">✕</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="themeToggleBtn" class="btn btn-ghost" title="라이트/다크 테마 전환">
+        <span id="themeIcon">☀️</span>
+      </button>
+      <button id="settingsBtn" class="btn btn-ghost" title="GitHub 연동 및 리서치 설정">
+        ⚙️ <span class="hide-sm">설정</span>
+      </button>
+      <button id="bbResearchBtn" class="btn btn-bb" title="로컬 블룸버그 + Gemini 4 Neon 심층 리서치">
+        🔬 <span class="hide-sm">BB 리서치</span>
+      </button>
+      <button id="updateBtn" class="btn btn-primary">
+        <span id="updateBtnIcon">🔄</span>
+        <span>지금 업데이트</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 샘플 데이터 안내 배너 -->
+  <div id="sampleBanner" class="sample-banner hidden">
+    <span>🧪 현재 <strong>미리보기 샘플 데이터</strong>가 표시되고 있습니다. GitHub Secrets 등록 후 우측 상단 <strong>[지금 업데이트]</strong>를 실행하면 실제 텔레그램 데이터로 자동 교체됩니다.</span>
+  </div>
+
+  <!-- 실시간 업데이트 진행 상태 바 -->
+  <div id="progressBar" class="progress-banner hidden">
+    <div class="progress-content">
+      <span class="spinner"></span>
+      <span id="progressText">GitHub Actions 업데이트 요청 중...</span>
+    </div>
+    <div class="progress-actions">
+      <a id="progressRunLink" href="#" target="_blank" rel="noopener" class="progress-link hidden">실행 로그 보기 ↗</a>
+      <button id="progressDismissBtn" class="icon-btn small" title="닫기">✕</button>
+    </div>
+  </div>
+
+  <!-- 메인 레이아웃 -->
+  <div class="layout">
+    <!-- 좌측 트리 사이드바 -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="segmented">
+          <button id="tabTree" class="seg-btn active">🌳 주제 트리</button>
+          <button id="tabRooms" class="seg-btn">💬 대화방별</button>
+        </div>
+      </div>
+
+      <div id="treeControls" class="sidebar-subcontrols">
+        <button id="selectAllBtn" class="link-btn">전체 보기</button>
+        <div class="subcontrols-right">
+          <button id="expandAllBtn" class="link-btn">모두 펼치기</button>
+          <span class="divider">·</span>
+          <button id="collapseAllBtn" class="link-btn">모두 접기</button>
+        </div>
+      </div>
+
+      <nav id="treeNav" class="tree-nav" aria-label="정보 트리 탐색"></nav>
+    </aside>
+
+    <!-- 모바일 사이드바 백드롭 -->
+    <div id="sidebarBackdrop" class="backdrop hidden"></div>
+
+    <!-- 우측 메인 콘텐츠 -->
+    <main class="main">
+      <!-- KPI 통계 스트립 -->
+      <section class="stats-grid" aria-label="요약 지표">
+        <div class="stat-card">
+          <span class="stat-label">누적 인사이트</span>
+          <strong id="statTotalItems" class="stat-value">-</strong>
+        </div>
+        <div class="stat-card accent-green">
+          <span class="stat-label">신규 업데이트</span>
+          <strong id="statNewItems" class="stat-value">-</strong>
+        </div>
+        <div class="stat-card accent-rose">
+          <span class="stat-label">Tier 0.5/1 핵심</span>
+          <strong id="statHighItems" class="stat-value">-</strong>
+        </div>
+        <div class="stat-card accent-cyan">
+          <span class="stat-label">Thesis Delta</span>
+          <strong id="statRooms" class="stat-value">-</strong>
+        </div>
+      </section>
+
+      <!-- 데스크 메인 뷰 전환 탭 -->
+      <nav class="desk-tabs" aria-label="리서치 데스크 뷰">
+        <button class="desk-tab active" data-view="feed">📋 인사이트 피드</button>
+        <button class="desk-tab" data-view="signals">📡 FICC 시그널</button>
+        <button class="desk-tab" data-view="weekly">📑 주간 딥다이브</button>
+        <button class="desk-tab" data-view="bb">🔬 BB 리서치</button>
+        <button class="desk-tab" data-view="qa">💬 리서치 Q&amp;A</button>
+        <button class="desk-tab" data-view="cook">🍳 전략 쿠킹</button>
+      </nav>
+
+      <!-- VIEW 1: 인사이트 피드 -->
+      <div id="viewFeed" class="desk-view">
+        <!-- 오늘의 핵심 브리핑 -->
+        <section id="briefSection" class="brief-card hidden">
+          <div class="brief-header">
+            <div class="brief-title">
+              <span class="brief-badge">FICC BRIEF</span>
+              <h2>최근 업데이트 핵심 브리핑</h2>
+            </div>
+            <button id="toggleBriefBtn" class="link-btn">접기</button>
+          </div>
+          <ul id="briefList" class="brief-list"></ul>
+        </section>
+
+        <!-- 채권·FX Watchlist 빠른 필터 -->
+        <section id="watchlistStrip" class="watchlist-strip hidden" aria-label="채권·FX 관심 자산 필터"></section>
+
+        <!-- 브레드크럼 + 필터 바 -->
+        <section class="filter-bar">
+          <div class="breadcrumb-wrap">
+            <span id="breadcrumb" class="breadcrumb">전체 인사이트</span>
+            <span id="resultCount" class="result-count">0건</span>
+          </div>
+
+          <div class="filters">
+            <select id="tierFilter" class="select-input" aria-label="채널 티어 필터">
+              <option value="all">전체 티어</option>
+              <option value="t05">✨ T0.5 핵심 오피니언만</option>
+              <option value="t1">⭐ T0.5 오피니언 + T1 핵심</option>
+              <option value="t2">T2 이상 (매크로)</option>
+            </select>
+
+            <select id="periodFilter" class="select-input" aria-label="기간 필터">
+              <option value="all">전체 기간</option>
+              <option value="1">오늘 / 최근 24시간</option>
+              <option value="7">최근 7일</option>
+              <option value="30">최근 30일</option>
+            </select>
+
+            <select id="importanceFilter" class="select-input" aria-label="중요도 필터">
+              <option value="all">중요도 전체</option>
+              <option value="high">🔴 High만 보기</option>
+              <option value="medium">🟡 Medium 이상</option>
+            </select>
+
+            <label class="toggle-chip">
+              <input id="onlyNewFilter" type="checkbox" />
+              <span>NEW만</span>
+            </label>
+
+            <label class="toggle-chip">
+              <input id="onlyDeltaFilter" type="checkbox" />
+              <span>DELTA만</span>
+            </label>
+
+            <select id="sortSelect" class="select-input" aria-label="정렬 기준">
+              <option value="date">최신순</option>
+              <option value="tier">티어 우선순</option>
+              <option value="importance">중요도순</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- 인사이트 카드 목록 -->
+        <section id="cardsContainer" class="cards-container"></section>
+      </div>
+
+      <!-- VIEW 2: FICC 시그널 데스크 -->
+      <div id="viewSignals" class="desk-view hidden">
+        <div id="signalsContainer" class="signals-container"></div>
+      </div>
+
+      <!-- VIEW 3: 주간 딥다이브 리포트 -->
+      <div id="viewWeekly" class="desk-view hidden">
+        <div class="weekly-toolbar">
+          <h2 class="section-heading">📑 주간 매크로 · 금리 · FX 딥다이브</h2>
+          <select id="weeklySelect" class="select-input hidden" aria-label="주차 선택"></select>
+        </div>
+        <div id="weeklyContainer" class="weekly-container"></div>
+      </div>
+
+      <!-- VIEW 3.5: BB 심층 리서치 (로컬 블룸버그 + Gemini 4 Neon) -->
+      <div id="viewBbResearch" class="desk-view hidden">
+        <div class="weekly-toolbar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 class="section-heading">🔬 BB 심층 리서치</h2>
+            <span id="bbBridgeBadge" class="bb-status-pill">로컬 브리지 확인 중...</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select id="bbReportSelect" class="select-input hidden" aria-label="저장된 리서치 보고서 선택"></select>
+            <button id="bbNewResearchBtn" class="btn btn-bb">🔬 새 심층 연구</button>
+          </div>
+        </div>
+
+        <div id="bbProgressBox" class="bb-progress-card hidden">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span class="spinner"></span>
+            <strong id="bbProgressStep">연구 에이전트 준비 중...</strong>
+          </div>
+          <pre id="bbProgressLogs" class="bb-logs"></pre>
+        </div>
+
+        <div id="bbReportContainer" class="bb-report-container"></div>
+      </div>
+
+      <!-- VIEW 4: 전략 빌드업 리서치 Q&A (Gemini 4 Neon + 대화 기억 + 자가학습) -->
+      <div id="viewQa" class="desk-view hidden">
+        <section class="qa-workspace">
+          <!-- 좌측: 누적 전략 대화 스레드 & 자가학습 전략 메모리 -->
+          <aside class="qa-sidebar">
+            <div class="qa-sidebar-head">
+              <div>
+                <h3 style="font-size:14px;margin:0;">🧭 전략 빌드업 대화</h3>
+                <div id="qaBrainStats" class="signal-sub" style="margin-top:2px;">대화 · 자가학습 기억 로딩 중...</div>
+              </div>
+              <button id="qaNewThreadBtn" type="button" class="btn btn-bb btn-sm">+ 새 대화</button>
+            </div>
+
+            <div id="qaThreadList" class="qa-thread-list">
+              <div class="signal-sub" style="padding:12px;">대화를 시작하면 자동으로 이력이 쌓입니다.</div>
+            </div>
+
+            <div id="qaMemorySection" class="qa-memory-section">
+              <div class="qa-memory-head">
+                <strong style="font-size:12.8px;">🧠 자가학습 전략 메모리 (<span id="qaMemoryCount">0</span>)</strong>
+                <button id="qaToggleMemoryBtn" type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11.5px;">보기</button>
+              </div>
+              <div class="signal-sub" style="font-size:11.3px;margin-top:2px;">
+                저장된 결론·사고과정은 향후 Q&amp;A와 BB 심층 리서치의 핵심 축으로 자동 반영됩니다.
+              </div>
+              <div id="qaMemoryList" class="qa-memory-list hidden"></div>
+            </div>
+          </aside>
+
+          <!-- 우측: 멀티턴 전략 빌드업 대화창 -->
+          <div class="qa-main">
+            <div class="qa-main-header">
+              <div class="qa-main-title-wrap">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 id="qaActiveTitle" style="font-size:16px;margin:0;">💬 Gemini 4 Neon 전략 빌드업 Q&amp;A</h2>
+                  <span class="bb-status-pill" style="font-size:11px;">대시보드 전 축 통합 · 자가학습</span>
+                </div>
+                <p id="qaActiveHypothesis" class="signal-sub" style="margin-top:4px;">
+                  시장 인사이트 · BB 심층 리서치 · 모닝 1P · FITD 퀀트 · 블룸버그 · 과거 전략 기억을 통합해 전략을 함께 빌드업합니다.
+                </p>
+              </div>
+
+              <div class="qa-toolbar">
+                <select id="qaModelSelect" class="filter-select" style="font-size:12px;padding:5px 8px;" title="전략 Q&A 추론 모델">
+                  <option value="gemini-4-neon-high" selected>Gemini 4 Neon (High · 추천)</option>
+                  <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium · 균형)</option>
+                  <option value="gemini-4-neon-xhigh">Gemini 4 Neon (XHigh · 심층)</option>
+                  <option value="gemini-3.8-flash-high">Gemini 3.8 Flash (빠른 조회)</option>
+                </select>
+                <label class="qa-opt-check" title="최신 공식 연설·지표 확인 시 실시간 웹 검색 허용">
+                  <input id="qaUseWeb" type="checkbox" checked />
+                  <span>🌐 웹검색</span>
+                </label>
+                <label id="qaAutoLearnWrap" class="qa-opt-check" title="의미 있는 전략 결론이 나오면 자가학습 메모리에 자동 축적">
+                  <input id="qaAutoLearn" type="checkbox" checked />
+                  <span>🧠 자동학습</span>
+                </label>
+                <button id="qaDistillBtn" type="button" class="btn btn-secondary btn-sm" title="지금까지 대화의 결론·논리 전개·Kill Switch를 정식 자가학습 전략 메모리로 확정 저장">
+                  🧠 결론 확정·학습
+                </button>
+                <button id="qaPromoteBbBtn" type="button" class="btn btn-bb btn-sm" title="현재 전략 대화를 BB 심층 리서치 주제 및 참고 메모로 바로 승격">
+                  🔬 BB 리서치 승격
+                </button>
+              </div>
+            </div>
+
+            <div id="qaKeyWarning" class="warning-box hidden" style="margin:10px 14px 0;">
+              <strong>⚠️ 로컬 브리지 미연결 — Q&amp;A용 Gemini API 키가 필요합니다.</strong>
+              <p>로컬 브리지(127.0.0.1:8765) 접속 시 Gemini 4 Neon 전략 빌드업·대화 기억·자가학습이 키 없이 작동합니다.</p>
+            </div>
+
+            <div id="qaMessages" class="qa-messages">
+              <div id="qaEmptyIntro" class="qa-empty-intro">
+                <p style="font-size:13.5px;font-weight:600;margin-bottom:6px;">
+                  💡 단순 검색이 아니라, 가설 제기 → 데이터 교차 검증 → 반론 테스트 → 포지션 구체화까지 이어서 대화하세요.
+                </p>
+                <p class="signal-sub" style="margin-bottom:10px;">
+                  이전 턴의 논리와 과거 저장된 전략 결론을 계속 기억하며, 축적된 전략 메모리는 다음 BB 심층 리서치의 하나의 축으로 자동 연동됩니다.
+                </p>
+                <div class="qa-chips">
+                  
+                  
+                  
+                  
+                </div>
+              </div>
+            </div>
+
+            <div id="qaProgressBar" class="qa-progress hidden">
+              <div class="bb-progress-head" style="margin-bottom:4px;">
+                <span class="bb-spinner"></span>
+                <strong id="qaProgressStep" style="font-size:12.8px;">Gemini 4 Neon 전략 분석 중...</strong>
+              </div>
+              <pre id="qaProgressLogs" class="bb-logs" style="max-height:90px;margin:0;"></pre>
+            </div>
+
+            <div id="qaComposerWrap" class="qa-composer-wrap">
+              <div id="qaRefFilesList" class="bb-ref-chips qa-ref-chips"></div>
+              <div class="qa-composer">
+                <label
+                  for="qaRefFiles"
+                  class="btn btn-secondary btn-sm qa-attach-btn"
+                  title="외사 리포트 PDF · TXT · MD · CSV 파일 첨부 (최대 5개, 드래그&드롭 가능)"
+                >
+                  📎 자료 첨부
+                </label>
+                <input id="qaRefFiles" type="file" multiple accept=".pdf,.txt,.md,.csv" style="display:none;" />
+                <textarea
+                  id="qaInput"
+                  class="qa-input qa-textarea"
+                  rows="2"
+                  placeholder="전략 가설, 반론, 또는 첨부한 PDF/텍스트 자료에 대한 질문을 입력하세요... (Enter 전송 · Shift+Enter 줄바꿈 · 파일 드래그 가능)"
+                ></textarea>
+                <button id="qaSubmitBtn" type="button" class="btn btn-primary" style="min-width:86px;">전송</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- VIEW 5: 전략 쿠킹 데스크 (포지션 고민 전용) -->
+      <div id="viewCook" class="desk-view hidden">
+        <div class="cook-topbar">
+          <div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h2 class="section-heading">🍳 전략 쿠킹 데스크</h2>
+              <span id="cookRegimeBadge" class="bb-status-pill">스캔 대기 중...</span>
+            </div>
+            <p class="cook-subtitle">
+              포지션을 잡기 전 — 실시간 가격 급변 &amp; 원인(뉴스·펀더멘털 vs 수급) 판별 · 이벤트 손익비 표 · 어떤 상품으로 들어갈지 비교
+            </p>
+          </div>
+          <div class="cook-topbar-actions">
+            <button id="cookAiPricingBtn" class="btn btn-ghost btn-sm" title="AI로 핵심 자산 가격 가정을 한 줄씩 새로 번역">
+              ✨ AI 가격가정 번역
+            </button>
+            <button id="cookRefreshBtn" class="btn btn-bb btn-sm">
+              🔄 실시간 스캔
+            </button>
+          </div>
+        </div>
+
+        <!-- 전략 쿠킹 5대 서브탭 -->
+        <div class="cook-subtabs" role="tablist">
+          <button class="cook-subtab active" data-cook-tab="morning">☕ 모닝 1P 요약</button>
+          <button class="cook-subtab" data-cook-tab="radar">⚡ 가격 급변 &amp; 원인</button>
+          <button class="cook-subtab" data-cook-tab="map">🗺️ 강약 지도 &amp; 금리·FX 괴리</button>
+          <button class="cook-subtab" data-cook-tab="event">🎯 이벤트 손익비 표</button>
+          <button class="cook-subtab" data-cook-tab="expr">🧪 어떤 상품으로 들어갈까?</button>
+        </div>
+
+        <!-- SUB-VIEW 0: 모닝 1P 요약 (매일 07:50 자동 생성) -->
+        <div id="cookPaneMorning" class="cook-pane">
+          <section class="cook-card">
+            <div class="cook-card-head">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h3>☕ 데일리 전략 쿠킹 1P 요약</h3>
+                  <span class="cook-badge cook-badge-align">⏰ 매일 07:50 텔레그램 동기화 후 자동 생성</span>
+                </div>
+                <p id="cookMorningMeta" class="cook-card-desc">
+                  거시 체온 · 글로벌 머니플로우 · 가격 급변 원인 · 금리-FX 괴리 · 최신 텔레그램 온도차 · 오늘의 전략 아이디어 3선을 한 페이지에 압축합니다.
+                </p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="cookMorningSelect" class="select-input hidden" aria-label="날짜별 모닝 1P 선택"></select>
+                <label class="toggle-chip" title="생성 전 GitHub Actions 텔레그램 증분 업데이트 실행">
+                  <input id="cookMorningSyncTg" type="checkbox" checked />
+                  <span>텔레 동기화</span>
+                </label>
+                <select id="cookMorningModel" class="select-input" aria-label="모닝 1P 모델">
+                  <option value="gemini-4-neon-high">Neon High (추천)</option>
+                  <option value="gemini-3.8-flash-high">Flash (빠름)</option>
+                </select>
+                <button id="cookMorningRunBtn" class="btn btn-bb btn-sm">☕ 지금 1P 생성</button>
+              </div>
+            </div>
+
+            <div id="cookMorningProgress" class="bb-progress-card hidden" style="margin-bottom:14px;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span class="spinner"></span>
+                <strong id="cookMorningProgressStep">모닝 1P 파이프라인 준비 중...</strong>
+              </div>
+              <pre id="cookMorningProgressLogs" class="bb-logs"></pre>
+            </div>
+
+            <div id="cookMorningBody" class="m1p-sheet">
+              <div class="cook-empty-hint">
+                최신 1P 모닝 요약을 불러오는 중...
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- SUB-VIEW 1: 가격 급변 모니터 & 원인 진단 -->
+        <div id="cookPaneRadar" class="cook-pane hidden">
+          <div id="cookScanStatus" class="cook-status-banner hidden"></div>
+
+          <!-- 1) 순수 가격 급변 모니터 & 원인 판별 보드 -->
+          <section class="cook-card">
+            <div class="cook-card-head">
+              <div>
+                <h3>🚨 실시간 가격 급변 모니터 — 왜 움직였지? (뉴스·펀더멘털 vs 글로벌 연동 vs 수급 쏠림)</h3>
+                <p id="cookMoverMeta" class="cook-card-desc">
+                  금리 13 · 커브 4 · FX 45페어 · 스프레드 30 전체에서 통계적 급변(5D σ 충격·20D Z·1년 극단)을 순수 가격으로 포착하고,
+                  고유 요인 vs 글로벌 파고(DXY·미채·유가) 분해 + 실시간 웹 뉴스 팩트체크로 원인을 판별합니다.
+                </p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="cookDiagModel" class="select-input" aria-label="원인 진단 AI 모델">
+                  <option value="gemini-3.8-flash-high">Flash (빠른 진단)</option>
+                  <option value="gemini-4-neon-high">Neon High (정밀 진단)</option>
+                </select>
+                <button id="cookBatchDiagBtn" class="btn btn-bb btn-sm">🔍 Top 8 원인 일괄 진단</button>
+              </div>
+            </div>
+
+            <div id="cookMoverTabs" class="cook-filter-pills" style="margin-bottom:12px;">
+              <button class="cook-pill active" data-mover-cat="all_top">🔥 전체 Top 10</button>
+              <button class="cook-pill" data-mover-cat="rates">📈 금리 · 커브</button>
+              <button class="cook-pill" data-mover-cat="fx">💱 FX (45페어)</button>
+              <button class="cook-pill" data-mover-cat="spreads">🌐 국가간 스프레드 (30)</button>
+            </div>
+
+            <div id="cookDiagProgress" class="bb-progress-card hidden" style="margin-bottom:12px;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span class="spinner"></span>
+                <strong id="cookDiagProgressStep">실시간 뉴스 검색 및 원인 진단 중...</strong>
+              </div>
+              <pre id="cookDiagProgressLogs" class="bb-logs"></pre>
+            </div>
+
+            <!-- 개별 클릭 진단 결과 스포트라이트 (테이블/스캐너에서 🔍 눌렀을 때 바로 표시) -->
+            <div id="cookDiagSpotlight" class="cook-spotlight hidden"></div>
+
+            <div id="cookMoversGrid" class="cook-movers-grid">
+              <div class="signal-sub">블룸버그 가격 급변 데이터를 스캔하는 중...</div>
+            </div>
+          </section>
+
+          <section class="cook-card" style="margin-top:16px;">
+            <div class="cook-card-head">
+              <div>
+                <h3>🧭 매크로 보조 지표 대시보드 (금리 분해 · 기대경로 · 변동성 · 크레딧 · 원자재)</h3>
+                <p class="cook-card-desc">TIPS·BEI·5Y5Y 인플레·SOFR 1Y/2Y 경로·스왑스프레드·MOVE/FX Vol·HY/IG OAS·구리/유가를 한눈에 참고</p>
+              </div>
+            </div>
+            <div id="cookAuxGrid" class="cook-aux-grid"></div>
+          </section>
+
+          <section class="cook-card" style="margin-top:16px;">
+            <div class="cook-card-head">
+              <div>
+                <h3>📊 핵심 자산 가격 · 요인 분해 &amp; 「지금 가격에 반영된 가정」</h3>
+                <p id="cookMatrixMeta" class="cook-card-desc">금리 13종 · 커브 4종 · 달러 FX — 가격 변동, 고유 vs 글로벌 요인 분해, FITD 퀀트, 가격 가정을 한눈에 확인</p>
+              </div>
+              <div id="cookGroupFilters" class="cook-filter-pills">
+                <button class="cook-pill active" data-cook-group="ALL">전체</button>
+                <button class="cook-pill" data-cook-group="Rates">금리 (13)</button>
+                <button class="cook-pill" data-cook-group="Curve">커브 (4)</button>
+                <button class="cook-pill" data-cook-group="FX">달러 FX</button>
+              </div>
+            </div>
+            <div class="cook-table-wrap">
+              <table class="cook-table">
+                <thead>
+                  <tr>
+                    <th>자산</th>
+                    <th class="num">현재가</th>
+                    <th class="num">5일 / 20일</th>
+                    <th class="num">1년 위치</th>
+                    <th>고유 vs 글로벌 요인 (5D)</th>
+                    <th>FITD 퀀트</th>
+                    <th>💡 지금 가격에 반영된 가정</th>
+                    <th>원인 진단</th>
+                  </tr>
+                </thead>
+                <tbody id="cookMatrixBody">
+                  <tr><td colspan="8" class="signal-sub" style="text-align:center;padding:24px;">블룸버그·FITD 실시간 데이터를 스캔하는 중...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="cook-card" style="margin-top:16px;">
+            <div class="cook-card-head">
+              <div>
+                <h3>💱 FX 10통화 · 45페어 전체 스캐너</h3>
+                <p class="cook-card-desc">EUR · GBP · AUD · NZD · USD · CAD · CHF · MXN · BRL · JPY 전체 45조합 — 급변·캐리·달러(DXY) 독립성 실시간 비교</p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="cookFxSort" class="select-input" aria-label="FX 45페어 정렬">
+                  <option value="z">20D |Z| 큰 순 (급변 우선)</option>
+                  <option value="chg5">5일 변동폭 큰 순</option>
+                  <option value="carry">상대 캐리 높은 순</option>
+                  <option value="low_dxy">달러(DXY) 무관한 순</option>
+                  <option value="extreme">1년 극단치 순</option>
+                </select>
+              </div>
+            </div>
+            <div id="cookFxFilters" class="cook-filter-pills" style="margin-bottom:10px;">
+              <button class="cook-pill active" data-cook-fx="HOT">🔥 급변·극단치만</button>
+              <button class="cook-pill" data-cook-fx="ALL">전체 45</button>
+              <button class="cook-pill" data-cook-fx="EUR">EUR</button>
+              <button class="cook-pill" data-cook-fx="GBP">GBP</button>
+              <button class="cook-pill" data-cook-fx="AUD">AUD</button>
+              <button class="cook-pill" data-cook-fx="NZD">NZD</button>
+              <button class="cook-pill" data-cook-fx="USD">USD</button>
+              <button class="cook-pill" data-cook-fx="CAD">CAD</button>
+              <button class="cook-pill" data-cook-fx="CHF">CHF</button>
+              <button class="cook-pill" data-cook-fx="MXN">MXN</button>
+              <button class="cook-pill" data-cook-fx="BRL">BRL</button>
+              <button class="cook-pill" data-cook-fx="JPY">JPY</button>
+            </div>
+            <div class="cook-table-wrap">
+              <table class="cook-table">
+                <thead>
+                  <tr>
+                    <th>페어</th>
+                    <th class="num">현재가</th>
+                    <th class="num">5일 / 20일</th>
+                    <th class="num">20D Z</th>
+                    <th class="num">1년 위치</th>
+                    <th class="num">상대 캐리</th>
+                    <th class="num">DXY / UST10Y 상관</th>
+                    <th>쿠킹</th>
+                  </tr>
+                </thead>
+                <tbody id="cookFxBody">
+                  <tr><td colspan="8" class="signal-sub" style="text-align:center;padding:18px;">스캔 대기 중...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="cook-card" style="margin-top:16px;">
+            <div class="cook-card-head">
+              <div>
+                <h3>🌐 국가간 동일 테너 스프레드 30종 전체 스캐너</h3>
+                <p class="cook-card-desc">10Y 8개국 전체 28조합 (US·DE·UK·FR·IT·JP·KR·AU) + US-DE 2Y + KR-AU 3Y</p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="cookSpreadSort" class="select-input" aria-label="국가간 스프레드 정렬">
+                  <option value="z">20D |Z| 큰 순 (급변 우선)</option>
+                  <option value="extreme">1년 극단치 순</option>
+                  <option value="chg5">5일 변동폭 큰 순</option>
+                  <option value="low_dxy">달러(DXY) 무관한 순</option>
+                </select>
+              </div>
+            </div>
+            <div id="cookSpreadFilters" class="cook-filter-pills" style="margin-bottom:10px;">
+              <button class="cook-pill active" data-cook-sp="HOT">🔥 급변·극단치만</button>
+              <button class="cook-pill" data-cook-sp="ALL">전체 30</button>
+              <button class="cook-pill" data-cook-sp="US">US</button>
+              <button class="cook-pill" data-cook-sp="DE">DE</button>
+              <button class="cook-pill" data-cook-sp="UK">UK</button>
+              <button class="cook-pill" data-cook-sp="FR">FR</button>
+              <button class="cook-pill" data-cook-sp="IT">IT</button>
+              <button class="cook-pill" data-cook-sp="JP">JP</button>
+              <button class="cook-pill" data-cook-sp="KR">KR</button>
+              <button class="cook-pill" data-cook-sp="AU">AU</button>
+            </div>
+            <div class="cook-table-wrap">
+              <table class="cook-table">
+                <thead>
+                  <tr>
+                    <th>스프레드</th>
+                    <th>테너</th>
+                    <th class="num">현재 (bp)</th>
+                    <th class="num">5일 / 20일</th>
+                    <th class="num">20D Z</th>
+                    <th class="num">1년 위치</th>
+                    <th class="num">DXY / UST10Y 상관</th>
+                    <th>쿠킹</th>
+                  </tr>
+                </thead>
+                <tbody id="cookSpreadBody">
+                  <tr><td colspan="8" class="signal-sub" style="text-align:center;padding:18px;">스캔 대기 중...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- SUB-VIEW 2: 강약 지도 & 금리-FX 괴리 레이더 -->
+        <div id="cookPaneMap" class="cook-pane hidden">
+          <div id="cookMapSpotlight" class="cook-spotlight hidden"></div>
+
+          <!-- 기간 전환 바 -->
+          <div class="cook-card" style="margin-bottom:16px;">
+            <div class="cook-card-head" style="margin-bottom:14px;">
+              <div>
+                <h3>🗺️ 10개 통화 · 8개국 금리 강약 랭킹 &amp; 4개국 커브 지도</h3>
+                <p class="cook-card-desc">전 세계에서 제일 강한 통화·채권과 제일 약한 통화·채권을 1초 만에 비교하고, 4개국 커브 국면(Bull/Bear · Steep/Flat)을 확인합니다.</p>
+              </div>
+              <div id="cookStrengthPeriodTabs" class="cook-filter-pills">
+                <button class="cook-pill" data-str-period="1D">1일</button>
+                <button class="cook-pill active" data-str-period="5D">5일 (주간)</button>
+                <button class="cook-pill" data-str-period="20D">20일 (월간)</button>
+              </div>
+            </div>
+
+            <div class="cook-dual-grid">
+              <!-- 좌: 10개 통화 강약 -->
+              <div class="cook-subpanel">
+                <div class="cook-subpanel-title">💱 10개 통화 상대 강약 (나머지 9통화 대비 평균 %)</div>
+                <div id="cookFxStrengthBars" class="cook-bars-wrap"></div>
+                <div id="cookTopBottomStrip" class="cook-combo-strip"></div>
+              </div>
+
+              <!-- 우: 8개국 10Y 금리 강약 + 4개국 커브 지도 -->
+              <div class="cook-subpanel">
+                <div class="cook-subpanel-title">🏛️ 8개국 10Y 채권 강약 (금리↓ 채권강세 · 금리↑ 채권약세)</div>
+                <div id="cookRatesStrengthBars" class="cook-bars-wrap"></div>
+                <div class="cook-subpanel-title" style="margin-top:14px;">📐 4개국 커브 국면 지도 <span id="cookCurvePeriodHint" class="signal-sub">(5일 기준)</span></div>
+                <div id="cookCurveMapGrid" class="cook-curve-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 금리차 vs 환율 다요인 적정환율 괴리 레이더 -->
+          <section class="cook-card">
+            <div class="cook-card-head">
+              <div>
+                <h3>🔗 「금리차 vs 환율」 적정환율 괴리 레이더 (순수 금리차 vs 다요인)</h3>
+                <p class="cook-card-desc">
+                  <strong>순수 금리차 모델</strong>과 <strong>다요인 모델(금리차 + VIX · HY OAS + WTI · 구리)</strong>을 나란히 비교해,
+                  리스크오프·원자재로 설명되는 움직임과 <strong>💎 진짜 괴리</strong>를 가려냅니다. 행의 <strong>[📈 차트]</strong>를 누르면 추이 그래프가 열립니다.
+                </p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div id="cookDislocWindowTabs" class="cook-filter-pills" title="회귀 분석 기간">
+                  <button class="cook-pill active" data-disloc-win="90D">90일</button>
+                  <button class="cook-pill" data-disloc-win="252D">1년 (252일)</button>
+                </div>
+                <div id="cookDislocTenorTabs" class="cook-filter-pills" title="비교 국채 금리 테너">
+                  <button class="cook-pill active" data-disloc-ten="10Y">10Y 장기</button>
+                  <button class="cook-pill" data-disloc-ten="2Y">2Y 정책금리</button>
+                </div>
+                <div id="cookDislocFilters" class="cook-filter-pills">
+                  <button class="cook-pill active" data-disloc-flt="ALERT">🔥 괴리·이탈만</button>
+                  <button class="cook-pill" data-disloc-flt="TRUE_ONLY">💎 진짜 괴리만</button>
+                  <button class="cook-pill" data-disloc-flt="HIGH_R2">🎯 고신뢰 (Adj R²≥60%)</button>
+                  <button class="cook-pill" data-disloc-flt="ALL">전체 16</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 클릭 시 펼쳐지는 인터랙티브 적정환율 2단 SVG 미니 차트 -->
+            <div id="cookDislocChartBox" class="cook-chart-drawer hidden"></div>
+
+            <div class="cook-table-wrap">
+              <table class="cook-table">
+                <thead>
+                  <tr>
+                    <th>통화쌍 · 금리차</th>
+                    <th class="num">실제 환율</th>
+                    <th class="num">순수 금리차 적정 (Z · R²)</th>
+                    <th class="num">다요인 적정 (Z · Adj R²)</th>
+                    <th>판정 &amp; 실전 해석</th>
+                    <th>쿠킹</th>
+                  </tr>
+                </thead>
+                <tbody id="cookDislocBody">
+                  <tr><td colspan="6" class="signal-sub" style="text-align:center;padding:20px;">금리차·다요인 적정환율 회귀 데이터를 계산하는 중...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- SUB-VIEW 3: 이벤트 결과별 손익비 표 -->
+        <div id="cookPaneEvent" class="cook-pane hidden">
+          <section class="cook-card">
+            <div class="cook-card-head">
+              <div>
+                <h3>🎯 이벤트 결과별 손익비 표 (1장짜리 시나리오 보드)</h3>
+                <p class="cook-card-desc">긴 프리뷰 대신, 매파 / 부합 / 비둘기 경우의 수별 예상 반응폭과 어느 쪽 손익비가 유리한지 한 장으로 정리합니다.</p>
+              </div>
+              <select id="cookEventHistory" class="select-input hidden" aria-label="저장된 이벤트 손익비 표"></select>
+            </div>
+
+            <div id="cookEventChips" class="qa-chips" style="margin-top:10px;"></div>
+
+            <div class="cook-input-row">
+              <input
+                id="cookEventInput"
+                type="text"
+                class="qa-input"
+                placeholder="이벤트를 선택하거나 직접 입력 (예: 12월 BOE 통화정책회의, 미국 CPI 발표, 미국채 10Y 입찰)"
+              />
+              <select id="cookEventModel" class="select-input" aria-label="AI 모델">
+                <option value="gemini-3.8-flash-high">Gemini 3.8 Flash (빠름 · 20초)</option>
+                <option value="gemini-4-neon-high">Gemini 4 Neon High (심층 · 45초)</option>
+              </select>
+              <button id="cookEventRunBtn" class="btn btn-bb">🎯 손익비 표 만들기</button>
+            </div>
+
+            <div id="cookEventProgress" class="bb-progress-card hidden" style="margin-top:14px;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span class="spinner"></span>
+                <strong id="cookEventProgressStep">준비 중...</strong>
+              </div>
+              <pre id="cookEventProgressLogs" class="bb-logs"></pre>
+            </div>
+
+            <div id="cookEventResult" class="cook-result-box" style="margin-top:16px;">
+              <div class="cook-empty-hint">
+                위 이벤트 칩을 클릭하거나 다가오는 일정을 입력해 <strong>[🎯 손익비 표 만들기]</strong>를 누르면,<br/>
+                현재 블룸버그 가격 선반영 상태 + 3가지 시나리오별 예상 변동폭 + 손익비 결론이 한 장으로 생성됩니다.
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- SUB-VIEW 3: 같은 뷰, 어떤 상품으로 들어갈까? -->
+        <div id="cookPaneExpr" class="cook-pane hidden">
+          <section class="cook-card">
+            <div class="cook-card-head">
+              <div>
+                <h3>🧪 같은 생각, 어떤 상품(모양)으로 들어갈까?</h3>
+                <p class="cook-card-desc">방향 아이디어는 섰는데 아웃라이트·커브·스프레드·크로스 FX 중 무엇이 덜 흔들리고 유리한지 실측 상관계수와 FITD로 비교합니다.</p>
+              </div>
+              <select id="cookExprHistory" class="select-input hidden" aria-label="저장된 상품 후보 비교표"></select>
+            </div>
+
+            <div id="cookExprChips" class="qa-chips" style="margin-top:10px;">
+              
+              
+              
+              
+              
+              
+            </div>
+
+            <div class="cook-input-row">
+              <input
+                id="cookExprInput"
+                type="text"
+                class="qa-input"
+                placeholder="고민 중인 매크로/금리/FX 뷰를 한 줄로 입력 (예: 영국 고용 둔화로 파운드 약세·길트 강세 예상)"
+              />
+              <select id="cookExprModel" class="select-input" aria-label="AI 모델">
+                <option value="gemini-3.8-flash-high">Gemini 3.8 Flash (빠름 · 20초)</option>
+                <option value="gemini-4-neon-high">Gemini 4 Neon High (심층 · 45초)</option>
+              </select>
+              <button id="cookExprRunBtn" class="btn btn-bb">🧪 포지션 후보 비교</button>
+            </div>
+
+            <div id="cookExprProgress" class="bb-progress-card hidden" style="margin-top:14px;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+                <span class="spinner"></span>
+                <strong id="cookExprProgressStep">준비 중...</strong>
+              </div>
+              <pre id="cookExprProgressLogs" class="bb-logs"></pre>
+            </div>
+
+            <div id="cookExprResult" class="cook-result-box" style="margin-top:16px;">
+              <div class="cook-empty-hint">
+                고민 중인 방향 아이디어를 입력하고 <strong>[🧪 포지션 후보 비교]</strong>를 누르면,<br/>
+                블룸버그 60일 실측 <strong>달러(DXY)·미국채(UST10Y) 휘둘림 정도</strong> + 캐리 + FITD 퀀트 일치도를 기준으로 후보 4~5개를 나란히 비교해 줍니다.
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 지금 업데이트 모달 -->
+  <div id="updateModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="updateModalTitle">🔄 텔레그램 정보 업데이트 요청</h3>
+        <button class="icon-btn small close-modal" data-close="updateModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          GitHub Actions 클라우드 서버에서 텔레그램 최신 내용을 티어별로 수집하고 FICC 트리·시그널을 자동 갱신합니다. (약 1~3분 소요)
+        </p>
+
+        <div class="radio-group">
+          <label class="radio-card">
+            <input type="radio" name="syncOption" value="incremental:3" checked />
+            <div>
+              <strong>신규 메시지만 증분 수집 (추천)</strong>
+              <span>마지막 동기화 이후 새 메시지를 빠르게 반영합니다.</span>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="syncOption" value="lookback:3" />
+            <div>
+              <strong>최근 3일 다시 수집</strong>
+              <span>최근 3일치 메시지를 기준으로 누락된 내용을 보완합니다.</span>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="syncOption" value="lookback:7" />
+            <div>
+              <strong>최근 7일 전체 재수집</strong>
+              <span>최근 7일간의 대화를 폭넓게 다시 분석합니다.</span>
+            </div>
+          </label>
+        </div>
+
+        <div id="patWarningBox" class="warning-box hidden">
+          <strong>⚠️ GitHub 토큰이 아직 등록되지 않았습니다.</strong>
+          <p>버튼 한 번으로 바로 실행하려면 [⚙️ 설정]에서 Actions 실행 권한 토큰을 1회 입력해 주세요. 또는 아래 버튼으로 GitHub Actions 페이지에서 직접 실행할 수 있습니다.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <a id="directActionsLink" href="#" target="_blank" rel="noopener" class="btn btn-ghost">GitHub에서 직접 실행 ↗</a>
+        <div class="modal-footer-right">
+          <button class="btn btn-ghost close-modal" data-close="updateModal">취소</button>
+          <button id="confirmUpdateBtn" class="btn btn-primary">업데이트 시작</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 설정 모달 -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="settingsModalTitle">⚙️ 대시보드 연동 및 리서치 설정</h3>
+        <button class="icon-btn small close-modal" data-close="settingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h4>GitHub Actions 원클릭 트리거 설정</h4>
+          <p class="modal-desc">
+            입력한 키는 이 브라우저(<code>localStorage</code>)에만 저장되며 코드나 서버로 전송되지 않습니다.
+            Fine-grained PAT 생성 시 <strong>Actions: Read and write</strong> 권한만 부여하세요.
+          </p>
+
+          <div class="form-grid">
+            <label class="form-field">
+              <span>GitHub 사용자명 (Owner)</span>
+              <input id="cfgOwner" type="text" placeholder="heesung1987-maker" />
+            </label>
+            <label class="form-field">
+              <span>저장소 이름 (Repo)</span>
+              <input id="cfgRepo" type="text" placeholder="tg-intel-desk" />
+            </label>
+          </div>
+
+          <label class="form-field">
+            <span>GitHub Fine-grained PAT (Actions 권한)</span>
+            <input id="cfgPat" type="password" placeholder="github_pat_..." autocomplete="off" />
+          </label>
+        </div>
+
+        <div class="settings-section" style="margin-top:16px;">
+          <h4>리서치 Q&amp;A용 Gemini API Key (선택)</h4>
+          <p class="modal-desc">
+            [💬 리서치 Q&amp;A] 탭에서 누적 아카이브에 직접 질문할 때만 브라우저에서 Gemini API로 직접 호출됩니다.
+          </p>
+          <label class="form-field">
+            <span>Gemini API Key</span>
+            <input id="cfgGeminiKey" type="password" placeholder="AIza..." autocomplete="off" />
+          </label>
+        </div>
+
+        <div class="settings-section" style="margin-top:16px;">
+          <h4>스캔된 텔레그램 대화방 목록 (제외 ID 복사 도우미)</h4>
+          <p class="modal-desc">
+            수집에서 제외하고 싶은 방이 있다면 ID를 복사해 저장소의 <code>config/sources.json</code> → <code>exclude_dialog_ids</code>에 추가하세요.
+          </p>
+          <div id="settingsRoomList" class="room-id-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="clearPatBtn" class="btn btn-ghost danger-text">저장된 키 삭제</button>
+        <div class="modal-footer-right">
+          <button class="btn btn-ghost close-modal" data-close="settingsModal">닫기</button>
+          <button id="saveSettingsBtn" class="btn btn-primary">저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
